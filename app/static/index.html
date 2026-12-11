@@ -1,0 +1,109 @@
+﻿<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Планирование меню на неделю</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 860px; margin: 32px auto; padding: 0 16px; background: #f8fafc; color: #0f172a; }
+    h1 { margin-bottom: 8px; }
+    form { display: flex; flex-wrap: wrap; gap: 8px; background: #fff; padding: 16px; border-radius: 10px; border: 1px solid #e2e8f0; margin-bottom: 24px; }
+    select, input, button { padding: 8px 12px; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 14px; }
+    button { background: #2563eb; color: #fff; border: none; cursor: pointer; }
+    button:hover { background: #1d4ed8; }
+    button.del { background: #dc2626; padding: 4px 10px; font-size: 12px; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px 18px; margin-bottom: 12px; }
+    .item { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid #f1f5f9; }
+    .item:last-child { border-bottom: none; }
+    .meta { color: #64748b; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <h1>Меню на неделю</h1>
+  <p class="meta">Добавляйте блюда по дням недели и приёмам пищи.</p>
+
+  <form id="menu-form">
+    <select id="day">
+      <option value="monday">Понедельник</option>
+      <option value="tuesday">Вторник</option>
+      <option value="wednesday">Среда</option>
+      <option value="thursday">Четверг</option>
+      <option value="friday">Пятница</option>
+      <option value="saturday">Суббота</option>
+      <option value="sunday">Воскресенье</option>
+    </select>
+    <select id="meal">
+      <option value="breakfast">Завтрак</option>
+      <option value="lunch">Обед</option>
+      <option value="dinner">Ужин</option>
+    </select>
+    <input id="dish_name" type="text" placeholder="Название блюда" required />
+    <input id="calories" type="number" min="0" max="5000" value="350" style="width: 110px;" />
+    <button type="submit">Добавить</button>
+  </form>
+
+  <div id="menu-list"></div>
+
+  <script>
+    const DAY_LABELS = {
+      monday: "Понедельник", tuesday: "Вторник", wednesday: "Среда",
+      thursday: "Четверг", friday: "Пятница", saturday: "Суббота", sunday: "Воскресенье"
+    };
+    const MEAL_LABELS = { breakfast: "Завтрак", lunch: "Обед", dinner: "Ужин" };
+
+    async function loadMenu() {
+      const res = await fetch("/api/menu");
+      const items = await res.json();
+      const container = document.getElementById("menu-list");
+      if (!items.length) {
+        container.innerHTML = '<div class="card meta">Пока блюд нет — добавьте первое блюдо выше.</div>';
+        return;
+      }
+      const grouped = {};
+      for (const item of items) {
+        grouped[item.day] = grouped[item.day] || [];
+        grouped[item.day].push(item);
+      }
+      container.innerHTML = Object.keys(DAY_LABELS)
+        .filter(d => grouped[d]?.length)
+        .map(d => `
+          <div class="card">
+            <h3>${DAY_LABELS[d]}</h3>
+            ${grouped[d].map(i => `
+              <div class="item">
+                <div><strong>${MEAL_LABELS[i.meal]}:</strong> ${i.dish_name} <span class="meta">(${i.calories} ккал)</span></div>
+                <button class="del" onclick="removeItem(${i.id})">Удалить</button>
+              </div>
+            `).join("")}
+          </div>
+        `).join("");
+    }
+
+    async function removeItem(id) {
+      await fetch(`/api/menu/${id}`, { method: "DELETE" });
+      loadMenu();
+    }
+
+    document.getElementById("menu-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const payload = {
+        day: document.getElementById("day").value,
+        meal: document.getElementById("meal").value,
+        dish_name: document.getElementById("dish_name").value,
+        calories: Number(document.getElementById("calories").value || 0),
+      };
+      const res = await fetch("/api/menu", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        document.getElementById("dish_name").value = "";
+        loadMenu();
+      }
+    });
+
+    loadMenu();
+  </script>
+</body>
+</html>
